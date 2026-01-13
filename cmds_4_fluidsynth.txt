@@ -1,0 +1,82 @@
+THIS FILE PREDATES THE README AND WAS CREATED BY THE ORIGINAL LASER HARP GROUP
+********************************************************************************
+
+run these in the terminal to open synthisizer
+
+open:
+fluidsynth -a pulseaudio -m alsa_seq /home/pi/soundfonts/Synthgmgs.sf2
+
+connect:
+aconnect 24:0 128:0
+--may change but pico is usually port 24/ client 0
+--fluidsynth is usually port 128/ client 0
+--can check with command aconnect -l
+
+
+
+
+
+
+
+
+startup scripts and future implemintations:
+
+Quick reference
+
+Your autostart script: ~/startup.sh
+
+The user service that runs it: ~/.config/systemd/user/laser-harp-startup.service
+
+FluidSynth log: ~/fluidsynth.log
+
+Common commands
+# check status / logs
+systemctl --user status laserharp-startup
+journalctl --user -u laserharp-startup -e --no-pager
+
+# manually rerun the startup script
+systemctl --user restart laser-harp-startup
+
+# stop fluidsynth (since the service is oneshot)
+pkill fluidsynth
+
+Optional tweaks
+
+Louder or quieter synth: edit ~/startup.sh and add -g 0.8 (or 0.5–1.2) to the FluidSynth line:
+
+nohup fluidsynth -a pulseaudio -m alsa_seq -g 0.8 -p "FLUID Synth" "$SF2" \
+  > /home/pi/fluidsynth.log 2>&1 &
+
+
+Different instrument by default: send a MIDI Program Change from the Pico at startup, or load a FS config later. (Happy to give a one-liner for your desired patch.)
+
+(Optional) auto-rewire if the Pico is unplugged/replugged
+
+If you ever hot-plug the Pico, a tiny watchdog can keep reconnecting:
+
+# ~/bin/midi_watch.sh
+#!/usr/bin/env bash
+while true; do
+  FLUID=$(aconnect -l | awk '/client [0-9]+:.*FLUID Synth/{print $2; exit}' | tr -d :)
+  PICO=$(aconnect -l | awk '/client [0-9]+:.*Pico/{print $2; exit}' | tr -d :)
+  if [[ -n "$FLUID" && -n "$PICO" ]]; then aconnect ${PICO}:0 ${FLUID}:0 2>/dev/null; fi
+  sleep 2
+done
+
+chmod +x ~/bin/midi_watch.sh
+nano ~/.config/systemd/user/midi-watch.service
+
+[Unit]
+Description=Laser Harp MIDI autoconnect watchdog
+After=default.target
+
+[Service]
+ExecStart=/bin/bash -lc '/home/pi/bin/midi_watch.sh'
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target
+
+systemctl --user daemon-reload
+systemctl --user enable --now midi-watch

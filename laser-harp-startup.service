@@ -1,0 +1,15 @@
+[Unit]
+Description=Laser Harp Auto-Start Service
+After=multi-user.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=pi
+Environment=HOME=/home/pi
+WorkingDirectory=/home/pi
+ExecStart=/home/pi/startup.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
